@@ -1,8 +1,8 @@
-# Migration QA
+# Migration lens
 
 > An open-source, configurable data reconciliation and data-quality framework for validating large-scale data migrations.
 
-**Migration QA** is a developer-focused framework for comparing source and target datasets during data migrations.
+**Migration lens** is a developer-focused framework for comparing source and target datasets during data migrations.
 
 It was initially designed around a real-world problem:
 
