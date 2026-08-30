@@ -1,5 +1,51 @@
 # Performance Guide
 
+## Recorded Baseline Benchmarks
+
+Run with `BenchmarkRunner` on synthetic contact data (CSV, ~1% mismatches, ~0.5% missing).
+Platform: macOS arm64, Python 3.13, Polars 1.x.
+
+| Recorded At | Dataset | Total (ms) | Peak Mem (KB) | Notes |
+|---|---|---|---|---|
+| 2025 baseline | 10k records | 76 | 135 | CSV source+target, composite key x4 fields |
+| 2025 baseline | 100k records | 98 | 1,352 | CSV source+target, composite key x4 fields |
+
+### 10k Per-Stage Breakdown
+
+| Stage | Time (ms) | Peak Mem (KB) | Rows |
+|---|---|---|---|
+| load_source | 14.4 | 3 | 10,000 |
+| load_target | 6.3 | 3 | 9,950 |
+| normalize | 11.2 | 11 | — |
+| key_gen | 6.4 | 16 | 10,000 |
+| dup_detect | 14.4 | 6 | 0 |
+| reconcile | 8.4 | 7 | 9,950 |
+| compare | 8.8 | 135 | 100 (mismatches) |
+| quality | 2.0 | 41 | 0 |
+| **TOTAL** | **76** | **135** | |
+
+### 100k Per-Stage Breakdown
+
+| Stage | Time (ms) | Peak Mem (KB) | Rows |
+|---|---|---|---|
+| load_source | 9.7 | 4 | 100,000 |
+| load_target | 8.4 | 3 | 99,500 |
+| normalize | 3.8 | 4 | — |
+| key_gen | 11.1 | 4 | 100,000 |
+| dup_detect | 12.2 | 3 | 0 |
+| reconcile | 18.9 | 4 | 99,500 |
+| compare | 29.2 | 1,352 | 1,000 (mismatches) |
+| quality | 0.0 | 0 | 0 |
+| **TOTAL** | **98** | **1,352** | |
+
+**Observations:**
+- 100k records complete in under 100ms — well under the 10s target.
+- Compare stage dominates at high mismatch counts (1,000 mismatches → 29ms).
+- Quality stage has near-zero cost when no rules are configured.
+- No optimization required at current scale.
+
+---
+
 Migration Lens is designed to handle large-scale migrations efficiently.
 
 **The rule**: measure first, optimize second. No optimization is added without benchmark evidence.

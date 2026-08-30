@@ -8,7 +8,7 @@ serialized to JSON as the canonical output format. All other reporters
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 
@@ -144,5 +144,5 @@ class ValidationResult(BaseModel):
     quality_issues: list[dict[str, object]] = Field(default_factory=list)
     relationship_issues: list[dict[str, object]] = Field(default_factory=list)
     engine_version: str = ""
-    started_at: datetime = Field(default_factory=datetime.utcnow)
+    started_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     completed_at: datetime | None = None

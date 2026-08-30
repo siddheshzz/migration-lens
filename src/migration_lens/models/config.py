@@ -8,14 +8,13 @@ data is read.
 
 from __future__ import annotations
 
-from enum import Enum
-from pathlib import Path
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
 
-class ConnectorType(str, Enum):
+class ConnectorType(StrEnum):
     """Supported data source connector types."""
 
     CSV = "csv"
@@ -30,7 +29,7 @@ class ConnectorType(str, Enum):
     SALESFORCE = "salesforce"
 
 
-class AIMode(str, Enum):
+class AIMode(StrEnum):
     """AI advisory mode."""
 
     OFF = "off"
@@ -38,7 +37,7 @@ class AIMode(str, Enum):
     AUTOMATIC = "automatic"
 
 
-class TransformationType(str, Enum):
+class TransformationType(StrEnum):
     """Supported transformation rule types."""
 
     VALUE_MAP = "value_map"
@@ -165,6 +164,60 @@ class AIConfig(BaseModel):
     max_output_tokens: int = 512
 
 
+class RelationshipConfig(BaseModel):
+    """A single referential integrity rule.
+
+    Attributes
+    ----------
+    name:
+        Human-readable description (e.g. ``"Contact → Account"``).
+    foreign_key:
+        Column in this dataset that holds the foreign key value.
+    reference_dataset:
+        Name of the dataset being referenced. Must match a key in the
+        ``reference_datasets`` dict passed to :class:`RelationshipValidator`.
+    reference_column:
+        Column in the referenced dataset that the foreign key points to
+        (e.g. ``"Id"``).
+    severity:
+        ``"error"`` or ``"warning"``. Default ``"error"``.
+    on_missing:
+        Alias for *severity* kept for YAML compatibility. Default ``"error"``.
+    """
+
+    name: str = ""
+    foreign_key: str
+    reference_dataset: str
+    reference_column: str = "Id"
+    severity: str = "error"
+    on_missing: str = "error"
+
+
+class QualityRuleConfig(BaseModel):
+    """Data-quality rule configuration.
+
+    Attributes
+    ----------
+    required_fields:
+        Fields that must not be null/empty in the target dataset.
+    unique_fields:
+        Fields whose values must be unique in the target dataset.
+    detect_encoding_anomalies:
+        If ``True``, scan string columns for BOM markers, control characters,
+        and zero-width spaces. Default ``False``.
+    format_rules:
+        Mapping of column name → format descriptor. Supported formats:
+        ``{"type": "email"}``, ``{"type": "date", "format": "%Y-%m-%d"}``,
+        ``{"type": "enum", "values": ["A", "B"]}``,
+        ``{"type": "regex", "pattern": "..."}``.
+    """
+
+    required_fields: list[str] = Field(default_factory=list)
+    unique_fields: list[str] = Field(default_factory=list)
+    detect_encoding_anomalies: bool = False
+    format_rules: dict[str, dict[str, object]] = Field(default_factory=dict)
+
+
 class MigrationConfig(BaseModel):
     """Root configuration model for a migration validation run.
 
@@ -184,6 +237,8 @@ class MigrationConfig(BaseModel):
         Field mapping and transformation rules.
     ai:
         Optional AI configuration. Disabled by default.
+    quality:
+        Optional data-quality rule configuration.
     trim_whitespace:
         Pre-process all string fields by stripping whitespace. Default ``True``.
     """
@@ -194,4 +249,6 @@ class MigrationConfig(BaseModel):
     key: KeyConfig
     field_mappings: list[FieldMapping] = Field(default_factory=list)
     ai: AIConfig = Field(default_factory=AIConfig)
+    quality: QualityRuleConfig = Field(default_factory=QualityRuleConfig)
+    relationships: list[RelationshipConfig] = Field(default_factory=list)
     trim_whitespace: bool = True

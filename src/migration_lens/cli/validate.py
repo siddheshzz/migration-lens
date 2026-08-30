@@ -10,11 +10,13 @@ Usage:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 import typer
+from rich.console import Console
+from rich.table import Table
 
 app = typer.Typer(help="Run a full migration validation from a YAML config file.")
+console = Console()
 
 
 @app.callback(invoke_without_command=True)
@@ -27,7 +29,7 @@ def validate(
         exists=True,
         readable=True,
     ),
-    output: Optional[Path] = typer.Option(
+    output: Path | None = typer.Option(
         None,
         "--output",
         "-o",
@@ -50,6 +52,50 @@ def validate(
     The validation is deterministic — identical inputs always produce
     identical outputs. AI analysis is advisory only and disabled by default.
     """
-    raise NotImplementedError(
-        "validate command — implemented in Phase 1"
-    )
+    from migration_lens.engine.orchestrator import ValidationOrchestrator, load_config
+
+    try:
+        migration_config = load_config(config)
+    except Exception as exc:
+        console.print(f"[red]Config error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(f"[bold]Migration Lens[/bold] — validating [cyan]{migration_config.name}[/cyan]")
+
+    try:
+        orchestrator = ValidationOrchestrator(migration_config)
+        result = orchestrator.run()
+    except Exception as exc:
+        console.print(f"[red]Validation error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    # Print summary table
+    summary = result.summary
+    table = Table(title="Validation Summary", show_header=True)
+    table.add_column("Metric", style="bold")
+    table.add_column("Count", justify="right")
+    table.add_row("Source records", str(summary.source_count))
+    table.add_row("Target records", str(summary.target_count))
+    table.add_row("Matched", str(summary.matched_count))
+    table.add_row("Missing (source → target)", str(summary.missing_count))
+    table.add_row("Extra (target only)", str(summary.extra_count))
+    table.add_row("Duplicate keys (source)", str(summary.duplicate_count_source))
+    table.add_row("Duplicate keys (target)", str(summary.duplicate_count_target))
+    table.add_row("Field mismatches", str(summary.mismatch_count))
+    console.print(table)
+
+    status = "[bold green]PASS[/bold green]" if summary.passed else "[bold red]FAIL[/bold red]"
+    console.print(f"\nResult: {status}")
+
+    # Output results
+    result_json = result.model_dump_json(indent=2)
+
+    if output:
+        output.write_text(result_json, encoding="utf-8")
+        console.print(f"\nResults written to [cyan]{output}[/cyan]")
+    else:
+        if format == "json":
+            print(result_json)
+
+    if fail_on_mismatch and not summary.passed:
+        raise typer.Exit(code=1)

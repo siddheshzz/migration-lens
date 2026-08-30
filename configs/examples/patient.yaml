@@ -1,0 +1,80 @@
+name: Patient
+description: "Full patient config — composite key, relationships, quality rules, AI enabled"
+
+source:
+  type: xlsx
+  path: data/patient_source.xlsx
+
+target:
+  type: xlsx
+  path: data/patient_target.xlsx
+
+key:
+  type: composite
+  columns:
+    - FirstName
+    - LastName
+    - DateOfBirth
+    - MRN
+
+fields:
+  - source: FirstName
+    target: FirstName
+  - source: LastName
+    target: LastName
+  - source: DateOfBirth
+    target: DateOfBirth
+  - source: MRN
+    target: MedicalRecordNumber
+  - source: Phone
+    target: MobilePhone
+  - source: Email
+    target: Email
+  - source: Gender
+    target: Gender
+  - source: Status
+    target: Status__c
+
+transformations:
+  Status:
+    A: Active
+    I: Inactive
+    D: Deceased
+  Gender:
+    M: Male
+    F: Female
+    U: Unknown
+
+quality:
+  required_fields:
+    - FirstName
+    - LastName
+    - DateOfBirth
+    - MRN
+  unique_fields:
+    - MRN
+    - Email
+  detect_encoding_anomalies: true
+  format_rules:
+    Email:
+      type: email
+    DateOfBirth:
+      type: date
+      format: "%Y-%m-%d"
+
+relationships:
+  - name: Patient → Contact
+    foreign_key: ContactId
+    references:
+      dataset: contact
+      column: Id
+    on_missing: error
+
+ai:
+  enabled: false
+  mode: assisted
+  provider: mock
+
+output:
+  directory: results/
+  formats: [json, excel, html]

@@ -10,9 +10,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from migration_lens.models.results import ValidationResult
+
 
 class JsonReporter:
-    """Serialize a ``ValidationResult`` to a JSON file.
+    """Serialize a :class:`~migration_lens.models.results.ValidationResult` to a JSON file.
 
     Parameters
     ----------
@@ -26,17 +28,21 @@ class JsonReporter:
         self.output_path = Path(output_path)
         self.indent = indent
 
-    def write(self, result: object) -> Path:
+    def write(self, result: ValidationResult) -> Path:
         """Serialize *result* to JSON and write to :attr:`output_path`.
 
         Parameters
         ----------
         result:
-            A ``ValidationResult`` instance (or any Pydantic model).
+            A :class:`~migration_lens.models.results.ValidationResult` instance.
 
         Returns
         -------
         Path
             The path to the written file.
         """
-        raise NotImplementedError("JsonReporter.write() — implemented in Phase 3")
+        self.output_path.parent.mkdir(parents=True, exist_ok=True)
+        data = json.loads(result.model_dump_json())
+        with self.output_path.open("w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=self.indent, default=str)
+        return self.output_path

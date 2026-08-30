@@ -8,6 +8,7 @@ format. This connector loads the file via openpyxl and converts to Polars.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 
@@ -45,7 +46,28 @@ class XlsxConnector:
         pl.DataFrame
             All records from the specified sheet.
         """
-        raise NotImplementedError("XlsxConnector.read() — implemented in Phase 1")
+        import openpyxl  # type: ignore[import-untyped]
+
+        wb = openpyxl.load_workbook(self.path, read_only=True, data_only=True)
+
+        ws = wb.worksheets[self.sheet] if isinstance(self.sheet, int) else wb[self.sheet]
+
+        rows = list(ws.iter_rows(values_only=True))
+        wb.close()
+
+        if not rows:
+            return pl.DataFrame()
+
+        # header_row is 1-based
+        header_idx = self.header_row - 1
+        headers = [str(c) if c is not None else f"col_{i}" for i, c in enumerate(rows[header_idx])]
+        data_rows: list[dict[str, Any]] = [
+            {headers[i]: cell for i, cell in enumerate(row)}
+            for row in rows[header_idx + 1 :]
+            if any(cell is not None for cell in row)
+        ]
+
+        return pl.DataFrame(data_rows, infer_schema_length=10000)
 
     def schema(self) -> dict[str, pl.DataType]:
         """Return the column schema for the sheet.
@@ -55,7 +77,7 @@ class XlsxConnector:
         dict[str, pl.DataType]
             Column names mapped to inferred Polars data types.
         """
-        raise NotImplementedError("XlsxConnector.schema() — implemented in Phase 1")
+        return self.read().schema
 
 
 # Register with the factory

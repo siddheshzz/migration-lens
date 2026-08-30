@@ -1,5 +1,12 @@
 # Connectors
 
+> **Status:** All connectors implemented as of Phase 5.
+> SqlConnector, RestApiConnector, and SalesforceConnector are fully implemented.
+> SqlConnector uses `polars.read_database` (no pandas). RestApiConnector uses `httpx`.
+> SalesforceConnector uses `simple-salesforce` (optional dependency).
+
+# Connectors
+
 Every data source is normalized to a `polars.DataFrame` before reaching the engine.
 The engine never knows or cares what format the data came from.
 

@@ -1,0 +1,47 @@
+name: Account
+description: "Account reconciliation — natural key, relationship parent"
+
+source:
+  type: xlsx
+  path: data/account_source.xlsx
+
+target:
+  type: xlsx
+  path: data/account_target.xlsx
+
+key:
+  type: natural
+  column: AccountNumber
+
+fields:
+  - source: AccountNumber
+    target: AccountNumber
+  - source: AccountName
+    target: Name
+  - source: BillingCity
+    target: BillingCity
+  - source: BillingCountry
+    target: BillingCountry
+  - source: Phone
+    target: Phone
+  - source: Type
+    target: Type
+  - source: Status
+    target: Status__c
+
+transformations:
+  Type:
+    CUST: Customer
+    PART: Partner
+    PROS: Prospect
+
+quality:
+  required_fields:
+    - AccountNumber
+    - AccountName
+  unique_fields:
+    - AccountNumber
+
+output:
+  directory: results/
+  formats: [json, excel]

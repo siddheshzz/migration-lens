@@ -1,0 +1,32 @@
+name: Contact Test
+source:
+  type: csv
+  path: tests/fixtures/source.csv
+target:
+  type: csv
+  path: tests/fixtures/target.csv
+key:
+  source_fields:
+    - FirstName
+    - LastName
+    - DateOfBirth
+    - Phone
+field_mappings:
+  - source: FirstName
+    target: FirstName
+  - source: LastName
+    target: LastName
+  - source: DateOfBirth
+    target: DateOfBirth
+  - source: Phone
+    target: Phone
+  - source: Email
+    target: Email
+  - source: Status
+    target: Status
+    transformations:
+      - type: value_map
+        params:
+          A: Active
+          I: Inactive
+          P: Pending

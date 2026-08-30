@@ -1,0 +1,7 @@
+FirstName,LastName,DateOfBirth,Phone,Email,Status
+John,Smith,1985-04-10,9876543210,john.smith@example.com,A
+John,Smith,1985-04-10,9876543210,john.smith2@example.com,A
+Jane,Doe,1990-03-22,9123456780,jane.doe@example.com,A
+Alice,Johnson,1978-11-05,9988776655,alice.j@example.com,I
+Alice,Johnson,1978-11-05,9988776655,alice.j2@example.com,I
+Bob,Williams,1995-07-14,9871234560,bob.w@example.com,A

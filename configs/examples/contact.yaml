@@ -1,0 +1,51 @@
+name: Contact
+description: "Basic contact reconciliation — composite key, transformation, quality rules"
+
+source:
+  type: csv
+  path: data/contact_source.csv
+
+target:
+  type: csv
+  path: data/contact_target.csv
+
+key:
+  type: composite
+  columns:
+    - FirstName
+    - LastName
+    - DateOfBirth
+    - Phone
+
+fields:
+  - source: FirstName
+    target: FirstName
+  - source: LastName
+    target: LastName
+  - source: DateOfBirth
+    target: DateOfBirth
+  - source: Phone
+    target: Phone
+  - source: Email
+    target: Email
+  - source: Status
+    target: Status
+
+transformations:
+  Status:
+    A: Active
+    I: Inactive
+    P: Pending
+
+quality:
+  required_fields:
+    - FirstName
+    - LastName
+    - Email
+  unique_fields:
+    - Email
+  detect_encoding_anomalies: true
+
+output:
+  directory: results/
+  formats: [json, excel, html]

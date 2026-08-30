@@ -51,7 +51,21 @@ class KeyEngine:
         ValueError
             If any key field is missing from *df*.
         """
-        raise NotImplementedError("KeyEngine.add_key_column() — implemented in Phase 1")
+        missing = [f for f in self.key_fields if f not in df.columns]
+        if missing:
+            raise ValueError(f"Key fields missing from DataFrame: {missing}")
+
+        # Build normalized string expression for each key field, then concat
+        parts = [
+            pl.col(field).cast(pl.Utf8).str.strip_chars().str.to_lowercase()
+            for field in self.key_fields
+        ]
+
+        # Interleave with separator literals and concat_str
+        sep = self.separator
+        key_expr = pl.concat_str(parts, separator=sep).alias("__key__")
+
+        return df.with_columns(key_expr)
 
     def normalize_field(self, series: pl.Series) -> pl.Series:
         """Normalize a single field for key construction.
@@ -68,7 +82,7 @@ class KeyEngine:
         pl.Series
             Normalized string Series.
         """
-        raise NotImplementedError("KeyEngine.normalize_field() — implemented in Phase 1")
+        return series.cast(pl.Utf8).str.strip_chars().str.to_lowercase()
 
 
 class DuplicateDetector:
@@ -99,9 +113,12 @@ class DuplicateDetector:
             ``__duplicate_count__`` column showing how many times the key
             appears.
         """
-        raise NotImplementedError(
-            "DuplicateDetector.find_duplicates() — implemented in Phase 1"
+        counts = (
+            df.group_by(self.key_column)
+            .agg(pl.len().alias("__duplicate_count__"))
+            .filter(pl.col("__duplicate_count__") > 1)
         )
+        return df.join(counts, on=self.key_column, how="inner")
 
     def has_duplicates(self, df: pl.DataFrame) -> bool:
         """Return True if *df* contains any duplicate keys.
@@ -111,6 +128,4 @@ class DuplicateDetector:
         df:
             DataFrame with a ``__key__`` column.
         """
-        raise NotImplementedError(
-            "DuplicateDetector.has_duplicates() — implemented in Phase 1"
-        )
+        return df[self.key_column].is_duplicated().any()

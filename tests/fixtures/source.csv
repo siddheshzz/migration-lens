@@ -1,0 +1,11 @@
+FirstName,LastName,DateOfBirth,Phone,Email,Status
+John,Smith,1985-04-10,9876543210,john.smith@example.com,A
+Jane,Doe,1990-03-22,9123456780,jane.doe@example.com,A
+Alice,Johnson,1978-11-05,9988776655,alice.j@example.com,I
+Bob,Williams,1995-07-14,9871234560,bob.w@example.com,A
+Carol,Brown,1982-09-30,9001234567,carol.b@example.com,P
+David,Jones,1970-01-15,9871112223,david.j@example.com,A
+Eve,Davis,1988-06-25,9812345670,eve.d@example.com,I
+Frank,Miller,1993-12-01,9900112233,frank.m@example.com,A
+Grace,Wilson,1975-08-19,9871234509,grace.w@example.com,A
+Henry,Moore,1968-03-07,9823456789,henry.m@example.com,P

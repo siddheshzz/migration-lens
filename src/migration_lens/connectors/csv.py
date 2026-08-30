@@ -51,7 +51,24 @@ class CsvConnector:
         pl.DataFrame
             All records from the CSV file.
         """
-        raise NotImplementedError("CsvConnector.read() — implemented in Phase 1")
+        file_size_mb = self.path.stat().st_size / (1024 * 1024)
+        separator = "\t" if self.delimiter == "tsv" else self.delimiter
+
+        if file_size_mb > self.lazy_threshold_mb:
+            return pl.scan_csv(
+                self.path,
+                separator=separator,
+                encoding=self.encoding,  # type: ignore[arg-type]
+                infer_schema_length=10000,
+            ).collect()
+
+        return pl.read_csv(
+            self.path,
+            separator=separator,
+            encoding=self.encoding,  # type: ignore[arg-type]
+            infer_schema_length=10000,
+            null_values=["", "NULL", "null", "N/A", "NA"],
+        )
 
     def schema(self) -> dict[str, pl.DataType]:
         """Infer and return the column schema without loading all rows.
@@ -61,7 +78,12 @@ class CsvConnector:
         dict[str, pl.DataType]
             Column names mapped to inferred Polars data types.
         """
-        raise NotImplementedError("CsvConnector.schema() — implemented in Phase 1")
+        return pl.read_csv(
+            self.path,
+            separator="\t" if self.delimiter == "tsv" else self.delimiter,
+            encoding=self.encoding,  # type: ignore[arg-type]
+            n_rows=1,
+        ).schema
 
 
 # Register with the factory

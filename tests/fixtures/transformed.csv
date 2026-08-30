@@ -1,0 +1,6 @@
+FirstName,LastName,DateOfBirth,Phone,Email,SourceStatus,ExpectedTargetStatus
+John,Smith,1985-04-10,9876543210,john.smith@example.com,A,Active
+Jane,Doe,1990-03-22,9123456780,jane.doe@example.com,A,Active
+Alice,Johnson,1978-11-05,9988776655,alice.j@example.com,I,Inactive
+Bob,Williams,1995-07-14,9871234560,bob.w@example.com,A,Active
+Carol,Brown,1982-09-30,9001234567,carol.b@example.com,P,Pending

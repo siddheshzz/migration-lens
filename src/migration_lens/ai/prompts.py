@@ -7,7 +7,6 @@ Prompts never contain PII — only sampled, anonymized mismatch data.
 
 from __future__ import annotations
 
-
 SYSTEM_PROMPT = """You are a data migration analysis assistant.
 Your job is to identify patterns in field-level mismatches between source and target datasets
 and suggest YAML configuration changes that would resolve them.

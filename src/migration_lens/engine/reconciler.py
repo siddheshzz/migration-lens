@@ -95,4 +95,31 @@ class Reconciler:
         ReconciliationResult
             Populated result with matched, missing, and extra DataFrames.
         """
-        raise NotImplementedError("Reconciler.reconcile() — implemented in Phase 1")
+        # Use anti-joins for missing/extra — simpler and correct without needing
+        # to inspect null columns in a full outer join.
+
+        # Missing: keys in source NOT in target
+        source_keys = source_df.select(self.key_column)
+        target_keys = target_df.select(self.key_column)
+
+        missing_keys = source_keys.join(target_keys, on=self.key_column, how="anti")
+        extra_keys = target_keys.join(source_keys, on=self.key_column, how="anti")
+
+        missing = source_df.join(missing_keys, on=self.key_column, how="inner")
+        extra = target_df.join(extra_keys, on=self.key_column, how="inner")
+
+        # Matched: inner join (deduplicated by key for the join itself)
+        matched = source_df.join(
+            target_df,
+            on=self.key_column,
+            how="inner",
+            suffix="_target",
+        )
+
+        return ReconciliationResult(
+            matched=matched,
+            missing=missing,
+            extra=extra,
+            source_count=len(source_df),
+            target_count=len(target_df),
+        )
