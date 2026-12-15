@@ -12,6 +12,14 @@ import polars as pl
 from migration_lens.connectors.base import ConnectorFactory
 
 
+def _normalize_url(url: str) -> str:
+    """Use the psycopg (v3) driver for plain ``postgres(ql)://`` URLs."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 class SqlConnector:
     """Read records from a relational database via SQLAlchemy.
 
@@ -72,7 +80,7 @@ class SqlConnector:
             ) from exc
 
         sql = self._build_query()
-        engine = create_engine(self.connection_string)
+        engine = create_engine(_normalize_url(self.connection_string))
         with engine.connect() as conn:
             return pl.read_database(query=sql, connection=conn)
 
@@ -100,7 +108,7 @@ class SqlConnector:
         sql = self._build_query()
         # Limit to zero rows for schema-only inspection
         schema_sql = f"SELECT * FROM ({sql}) AS __schema_probe__ WHERE 1=0"
-        engine = create_engine(self.connection_string)
+        engine = create_engine(_normalize_url(self.connection_string))
         with engine.connect() as conn:
             df = pl.read_database(query=schema_sql, connection=conn)
         return dict(df.schema)

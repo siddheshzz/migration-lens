@@ -19,6 +19,9 @@ import yaml
 
 from migration_lens.connectors.base import ConnectorFactory
 from migration_lens.connectors.csv import CsvConnector  # noqa: F401 — registers csv/tsv
+from migration_lens.connectors.parquet import ParquetConnector  # noqa: F401 — registers parquet
+from migration_lens.connectors.salesforce import SalesforceConnector  # noqa: F401 — registers salesforce
+from migration_lens.connectors.sql import SqlConnector  # noqa: F401 — registers sql dialects
 from migration_lens.connectors.xlsx import XlsxConnector  # noqa: F401 — registers xlsx/excel
 from migration_lens.engine.comparator import Comparator
 from migration_lens.engine.matcher import DuplicateDetector, KeyEngine
@@ -109,9 +112,19 @@ def _normalise_config(raw: dict[str, Any], base_dir: Path) -> dict[str, Any]:
             if col_name in top_transforms:
                 mapping = top_transforms[col_name]
                 if isinstance(mapping, dict):
-                    fm["transformations"] = [
-                        {"type": "value_map", "params": mapping}
-                    ]
+                    # Shorthand forms:
+                    #   Status: {A: Active, I: Inactive}
+                    #   Status: {values: {A: Active}, strict: true}
+                    if "values" in mapping and isinstance(mapping["values"], dict):
+                        fm["transformations"] = [{
+                            "type": "value_map",
+                            "params": mapping["values"],
+                            "strict": bool(mapping.get("strict", False)),
+                        }]
+                    else:
+                        fm["transformations"] = [
+                            {"type": "value_map", "params": mapping}
+                        ]
             field_mappings.append(fm)
 
         normalised["field_mappings"] = field_mappings
@@ -206,8 +219,15 @@ class ValidationOrchestrator:
         target_fields = cfg.key.target_fields or source_fields
         separator = cfg.key.separator
 
-        src_engine = KeyEngine(source_fields, separator)
-        tgt_engine = KeyEngine(target_fields, separator)
+        def _rules(by_field: dict[str, Any]) -> dict[str, list[dict[str, object]]]:
+            return {f: [r.model_dump(mode="json") for r in rs] for f, rs in by_field.items()}
+
+        src_engine = KeyEngine(
+            source_fields, separator, _rules(cfg.key.source_transformations)
+        )
+        tgt_engine = KeyEngine(
+            target_fields, separator, _rules(cfg.key.target_transformations)
+        )
 
         source_df = src_engine.add_key_column(source_df)
         target_df = tgt_engine.add_key_column(target_df)

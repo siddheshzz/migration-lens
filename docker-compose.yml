@@ -1,55 +1,54 @@
-version: "3.9"
+# Migration Lens — run everything with:
+#
+#   docker compose up --build
+#
+# then open http://localhost:8000  (web UI + API; API docs at /docs)
+#
+# Requires Docker Desktop (or Docker Engine 24+ with Compose v2.24+).
+# A .env file is optional; copy .env.example to .env only if you need
+# Salesforce credentials for YAML/CLI runs.
+
+name: migration-lens
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     environment:
       POSTGRES_USER: migration_lens
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: migration_lens
       POSTGRES_DB: migration_lens
-    ports:
-      - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U migration_lens"]
+      test: ["CMD-SHELL", "pg_isready -U migration_lens -d migration_lens"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+    restart: unless-stopped
+    # Not published to your machine, so it won't clash with a local Postgres.
+    # Uncomment to connect from a DB client on localhost:5433.
+    # ports:
+    #   - "5433:5432"
 
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
+  app:
+    build: .
+    image: migration-lens:latest
     ports:
       - "8000:8000"
-    environment:
-      DATABASE_URL: postgresql://migration_lens:password@postgres:5432/migration_lens
-      APP_ENV: development
-      LOG_LEVEL: INFO
     env_file:
-      - .env
+      - path: .env
+        required: false
+    environment:
+      # These win over anything in .env.
+      DATABASE_URL: postgresql+psycopg://migration_lens:migration_lens@postgres:5432/migration_lens
+      MIGRATION_LENS_DATA_DIR: /app/data/workspace
+    volumes:
+      - workspace:/app/data/workspace   # uploads, load files, rejects
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
-      - ./src:/app/src
-      - ./configs:/app/configs
-      - ./data:/app/data
-    command: uvicorn migration_lens.api.main:app --host 0.0.0.0 --port 8000 --reload
-
-  frontend:
-    image: node:20-alpine
-    working_dir: /app
-    ports:
-      - "5173:5173"
-    volumes:
-      - ./frontend:/app
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
-    environment:
-      VITE_API_URL: http://localhost:8000
-    depends_on:
-      - backend
+    restart: unless-stopped
 
 volumes:
-  postgres_data:
+  pgdata:
+  workspace:

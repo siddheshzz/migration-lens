@@ -62,6 +62,10 @@ class TransformationRule(BaseModel):
 
     type: TransformationType
     params: dict[str, Any] = Field(default_factory=dict)
+    strict: bool = False
+    """When ``True``, values the rule cannot handle (an unmapped picklist value,
+    an unparseable date) become null and are reported as ``transform_failed``
+    instead of passing through unchanged."""
 
 
 class FieldMapping(BaseModel):
@@ -105,6 +109,15 @@ class KeyConfig(BaseModel):
     source_fields: list[str]
     target_fields: list[str] | None = None
     separator: str = "|"
+    source_transformations: dict[str, list[TransformationRule]] = Field(
+        default_factory=dict
+    )
+    """Per-field rules applied to *source* key fields before the key is built
+    (e.g. reformat ``DD/MM/YYYY`` dates to ``YYYY-MM-DD``)."""
+    target_transformations: dict[str, list[TransformationRule]] = Field(
+        default_factory=dict
+    )
+    """Per-field rules applied to *target* key fields before the key is built."""
 
     @field_validator("source_fields")
     @classmethod

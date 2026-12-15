@@ -98,15 +98,14 @@ class Reconciler:
         # Use anti-joins for missing/extra — simpler and correct without needing
         # to inspect null columns in a full outer join.
 
-        # Missing: keys in source NOT in target
-        source_keys = source_df.select(self.key_column)
-        target_keys = target_df.select(self.key_column)
+        # Missing: source rows whose key is NOT in target (and vice versa).
+        # Anti-join the full frames directly: a null key never matches, so
+        # unkeyable rows are kept here instead of silently disappearing.
+        source_keys = source_df.select(self.key_column).drop_nulls().unique()
+        target_keys = target_df.select(self.key_column).drop_nulls().unique()
 
-        missing_keys = source_keys.join(target_keys, on=self.key_column, how="anti")
-        extra_keys = target_keys.join(source_keys, on=self.key_column, how="anti")
-
-        missing = source_df.join(missing_keys, on=self.key_column, how="inner")
-        extra = target_df.join(extra_keys, on=self.key_column, how="inner")
+        missing = source_df.join(target_keys, on=self.key_column, how="anti")
+        extra = target_df.join(source_keys, on=self.key_column, how="anti")
 
         # Matched: inner join (deduplicated by key for the join itself)
         matched = source_df.join(

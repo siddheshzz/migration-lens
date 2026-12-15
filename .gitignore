@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.env
+*.db
+*.db-journal
+results/
+node_modules/
+dist/
+data/workspace/
+e2e-shots/
+frontend/dist/
+
+# macOS and Claude app downloads
+.DS_Store
+Claude outputs/

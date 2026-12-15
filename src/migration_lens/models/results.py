@@ -29,7 +29,8 @@ class FieldMismatch(BaseModel):
     expected_value:
         Source value after applying all transformation rules (what the target should be).
     mismatch_type:
-        Category: ``"value_mismatch"``, ``"type_mismatch"``, ``"null_mismatch"``.
+        Category: ``"value_mismatch"``, ``"type_mismatch"``, ``"null_mismatch"``,
+        ``"transform_failed"`` (a strict rule could not convert the source value).
     """
 
     key: str
