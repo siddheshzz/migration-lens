@@ -1,0 +1,21 @@
+.git
+.github
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+*.db
+*.db-journal
+.env
+data/workspace
+frontend/node_modules
+frontend/dist
+e2e-shots
+Claude outputs
+docs
+backend
+alembic
+tests

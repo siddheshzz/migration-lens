@@ -334,3 +334,52 @@ class TestSalesforceConnector:
 
         assert len(df) == 2
         assert df["Name"].to_list() == ["Alice", "Bob"]
+
+
+class TestSalesforceConnectorHardening:
+    def test_flattens_relationship_fields(self) -> None:
+        from migration_lens.connectors.salesforce import SalesforceConnector
+
+        records = [
+            {"attributes": {"type": "Contact"}, "Id": "003A", "Account": None},
+            {
+                "attributes": {"type": "Contact"},
+                "Id": "003B",
+                "Account": {"attributes": {"type": "Account"}, "Legacy_Id__c": "OLD-9"},
+            },
+        ]
+        df = SalesforceConnector._to_dataframe(SalesforceConnector._clean_records(records))
+        assert "Account.Legacy_Id__c" in df.columns
+        assert df["Account.Legacy_Id__c"].to_list() == [None, "OLD-9"]
+
+    def test_credentials_read_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from migration_lens.connectors.salesforce import SalesforceConnector
+
+        monkeypatch.setenv("SALESFORCE_ACCESS_TOKEN", "tok")
+        monkeypatch.setenv("SALESFORCE_INSTANCE_URL", "https://x.my.salesforce.com")
+        c = SalesforceConnector(soql="SELECT Id FROM Account")
+        assert c.access_token == "tok"
+        assert c.instance_url == "https://x.my.salesforce.com"
+
+    def test_missing_credentials_gives_clear_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from migration_lens.connectors.salesforce import SalesforceConnector
+
+        for var in ("SALESFORCE_USERNAME", "SALESFORCE_PASSWORD", "SALESFORCE_ACCESS_TOKEN",
+                    "SALESFORCE_INSTANCE_URL", "SALESFORCE_SECURITY_TOKEN"):
+            monkeypatch.delenv(var, raising=False)
+        pytest.importorskip("simple_salesforce")
+        c = SalesforceConnector(soql="SELECT Id FROM Account")
+        with pytest.raises(ValueError, match="credentials not found"):
+            c.read()
+
+    def test_requires_soql(self) -> None:
+        from migration_lens.connectors.salesforce import SalesforceConnector
+
+        with pytest.raises(ValueError, match="soql"):
+            SalesforceConnector()
+
+    def test_orchestrator_can_load_salesforce_from_config(self) -> None:
+        from migration_lens.engine import orchestrator  # noqa: F401 — triggers registration
+
+        assert "salesforce" in ConnectorFactory._registry
+        assert "mysql" in ConnectorFactory._registry

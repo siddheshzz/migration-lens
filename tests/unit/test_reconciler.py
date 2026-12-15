@@ -88,3 +88,38 @@ class TestReconciler:
         assert result.matched_count == 8
         assert result.missing_count == 2
         assert result.extra_count == 0
+
+
+class TestNullKeyHandling:
+    """Records with blank key parts must never vanish from the counts."""
+
+    def _run(self, src: pl.DataFrame, tgt: pl.DataFrame, fields: list[str]):
+        k = KeyEngine(fields)
+        return Reconciler().reconcile(k.add_key_column(src), k.add_key_column(tgt))
+
+    def test_partial_null_key_still_matches(self) -> None:
+        src = pl.DataFrame({"F": ["a", "b", "c"], "P": ["1", None, "3"]})
+        tgt = pl.DataFrame({"F": ["a", "b", "c"], "P": ["1", None, "3"]})
+        r = self._run(src, tgt, ["F", "P"])
+        assert r.matched_count == 3
+        assert r.missing_count == 0 and r.extra_count == 0
+
+    def test_fully_null_key_reported_as_missing_and_extra(self) -> None:
+        src = pl.DataFrame({"F": ["a", None], "P": ["1", None]})
+        tgt = pl.DataFrame({"F": ["a", None], "P": ["1", None]})
+        r = self._run(src, tgt, ["F", "P"])
+        assert r.matched_count == 1
+        assert r.missing_count == 1
+        assert r.extra_count == 1
+
+    def test_counts_always_add_up(self) -> None:
+        src = pl.DataFrame({"F": ["a", "b", None, "d"], "P": [None, "2", None, "4"]})
+        tgt = pl.DataFrame({"F": ["a", "x", None], "P": [None, "9", None]})
+        r = self._run(src, tgt, ["F", "P"])
+        assert r.matched_count + r.missing_count == r.source_count
+        assert r.matched_count + r.extra_count == r.target_count
+
+    def test_null_part_does_not_collide_with_literal_text(self) -> None:
+        k = KeyEngine(["F", "P"])
+        df = k.add_key_column(pl.DataFrame({"F": ["a"], "P": [None]}))
+        assert df["__key__"][0] == "a|"

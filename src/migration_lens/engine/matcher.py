@@ -25,9 +25,28 @@ class KeyEngine:
         String used to join key components. Default ``"|"``.
     """
 
-    def __init__(self, key_fields: list[str], separator: str = "|") -> None:
+    def __init__(
+        self,
+        key_fields: list[str],
+        separator: str = "|",
+        transformations: dict[str, list[dict[str, object]]] | None = None,
+    ) -> None:
         self.key_fields = key_fields
         self.separator = separator
+        self.transformations = transformations or {}
+
+    def _prepare(self, df: pl.DataFrame) -> pl.DataFrame:
+        """Return a frame of key columns with per-field transformations applied."""
+        from migration_lens.engine.transformations import TransformationEngine
+
+        cols: dict[str, pl.Series] = {}
+        for field in self.key_fields:
+            series = df[field]
+            rules = self.transformations.get(field)
+            if rules:
+                series = TransformationEngine(rules).apply(series)
+            cols[field] = series.cast(pl.Utf8)
+        return pl.DataFrame(cols)
 
     def add_key_column(self, df: pl.DataFrame) -> pl.DataFrame:
         """Return *df* with a new ``__key__`` column appended.
@@ -55,16 +74,29 @@ class KeyEngine:
         if missing:
             raise ValueError(f"Key fields missing from DataFrame: {missing}")
 
-        # Build normalized string expression for each key field, then concat
-        parts = [
+        # Build normalized string expression for each key field, then concat.
+        # A blank (null) key part is treated as an empty string so that a
+        # record with e.g. no phone number still gets a key and can match.
+        # If *every* key part is null the key itself is null: such a record
+        # cannot be matched and is reported as missing/extra, never dropped.
+        key_df = self._prepare(df) if self.transformations else df
+        normalized = [
             pl.col(field).cast(pl.Utf8).str.strip_chars().str.to_lowercase()
             for field in self.key_fields
         ]
+        parts = [expr.fill_null("") for expr in normalized]
 
-        # Interleave with separator literals and concat_str
         sep = self.separator
-        key_expr = pl.concat_str(parts, separator=sep).alias("__key__")
+        all_null = pl.all_horizontal([expr.is_null() for expr in normalized])
+        key_expr = (
+            pl.when(all_null)
+            .then(pl.lit(None, dtype=pl.Utf8))
+            .otherwise(pl.concat_str(parts, separator=sep))
+            .alias("__key__")
+        )
 
+        if self.transformations:
+            return df.with_columns(key_df.select(key_expr).to_series())
         return df.with_columns(key_expr)
 
     def normalize_field(self, series: pl.Series) -> pl.Series:

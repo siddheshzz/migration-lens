@@ -12,8 +12,22 @@ import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-_DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "sqlite:///./migration_lens.db"
+
+
+def normalize_database_url(url: str) -> str:
+    """Use the psycopg (v3) driver for any PostgreSQL URL.
+
+    ``postgres://`` and ``postgresql://`` otherwise pick a default driver that
+    depends on the SQLAlchemy version (psycopg2 on 2.0, psycopg on 2.1).
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+_DATABASE_URL = normalize_database_url(
+    os.environ.get("DATABASE_URL", "sqlite:///./migration_lens.db")
 )
 
 # connect_args only needed for SQLite (check_same_thread=False)

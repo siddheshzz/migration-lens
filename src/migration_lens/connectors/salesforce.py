@@ -8,6 +8,7 @@ For queries returning > 2000 records the connector uses the Bulk API automatical
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import polars as pl
@@ -21,37 +22,49 @@ _SALESFORCE_META_FIELDS = frozenset({"attributes"})
 class SalesforceConnector:
     """Execute a SOQL query against a Salesforce org and return a ``polars.DataFrame``.
 
-    Parameters
-    ----------
-    username:
-        Salesforce username. Must come from environment variables.
-    password:
-        Salesforce password. Must come from environment variables.
-    security_token:
-        Salesforce security token. Must come from environment variables.
-    soql:
-        The SOQL query string (e.g. ``"SELECT Id, FirstName, Email FROM Contact"``).
-    domain:
-        Salesforce login domain. Use ``"test"`` for sandboxes. Default ``"login"``.
-    bulk:
-        If ``True``, use the Bulk API (faster for > 2000 records). Default ``False``.
-        When ``False``, the connector automatically paginates query-more calls.
+    Credentials are read from environment variables when not passed explicitly,
+    so YAML configs only ever contain the query::
+
+        source:
+          type: salesforce
+          options:
+            soql: "SELECT Id, Legacy_Id__c, Account.Legacy_Id__c FROM Contact"
+            domain: test        # sandbox
+            bulk: true
+
+    Two authentication modes are supported:
+
+    * **OAuth / session** (preferred): ``SALESFORCE_ACCESS_TOKEN`` +
+      ``SALESFORCE_INSTANCE_URL`` — obtain the token via a Connected App
+      (JWT bearer or web flow) outside this tool.
+    * **Username + password + security token**: ``SALESFORCE_USERNAME``,
+      ``SALESFORCE_PASSWORD``, ``SALESFORCE_SECURITY_TOKEN``.
+
+    Relationship fields (``Account.Name``) are flattened into dotted column
+    names, and the ``attributes`` metadata is stripped at every level.
     """
 
     def __init__(
         self,
-        username: str,
-        password: str,
-        security_token: str,
-        soql: str,
-        domain: str = "login",
+        username: str | None = None,
+        password: str | None = None,
+        security_token: str | None = None,
+        soql: str = "",
+        domain: str | None = None,
         bulk: bool = False,
+        instance_url: str | None = None,
+        access_token: str | None = None,
     ) -> None:
-        self.username = username
-        self.password = password
-        self.security_token = security_token
+        if not soql.strip():
+            raise ValueError("SalesforceConnector requires a 'soql' option.")
+        env = os.environ.get
+        self.username = username or env("SALESFORCE_USERNAME")
+        self.password = password or env("SALESFORCE_PASSWORD")
+        self.security_token = security_token or env("SALESFORCE_SECURITY_TOKEN")
+        self.instance_url = instance_url or env("SALESFORCE_INSTANCE_URL")
+        self.access_token = access_token or env("SALESFORCE_ACCESS_TOKEN")
         self.soql = soql
-        self.domain = domain
+        self.domain = domain or env("SALESFORCE_DOMAIN", "login")
         self.bulk = bulk
 
     def read(self) -> pl.DataFrame:
@@ -113,11 +126,19 @@ class SalesforceConnector:
                 "SalesforceConnector requires simple-salesforce. "
                 "Install with: pip install 'migration-lens[salesforce]'"
             ) from exc
-        return Salesforce(
-            username=self.username,
-            password=self.password,
-            security_token=self.security_token,
-            domain=self.domain,
+        if self.access_token and self.instance_url:
+            return Salesforce(instance_url=self.instance_url, session_id=self.access_token)
+        if self.username and self.password:
+            return Salesforce(
+                username=self.username,
+                password=self.password,
+                security_token=self.security_token or "",
+                domain=self.domain,
+            )
+        raise ValueError(
+            "Salesforce credentials not found. Set SALESFORCE_ACCESS_TOKEN + "
+            "SALESFORCE_INSTANCE_URL, or SALESFORCE_USERNAME + SALESFORCE_PASSWORD "
+            "(+ SALESFORCE_SECURITY_TOKEN) in the environment."
         )
 
     def _query_all(self, sf: Any) -> list[dict]:
@@ -138,21 +159,37 @@ class SalesforceConnector:
                 f"Could not resolve Bulk API endpoint for object '{obj_name}'. "
                 "Ensure the object name is correct and accessible."
             )
-        return bulk_obj.query(self.soql)
+        return self._clean_records(bulk_obj.query(self.soql))
 
     @staticmethod
     def _clean_records(records: list[dict]) -> list[dict]:
-        """Remove Salesforce metadata fields (e.g. 'attributes') from each record."""
-        return [
-            {k: v for k, v in rec.items() if k not in _SALESFORCE_META_FIELDS}
-            for rec in records
-        ]
+        """Strip ``attributes`` and flatten relationship sub-records.
+
+        ``{"attributes": {...}, "Id": "003", "Account": {"attributes": {...},
+        "Name": "Acme"}}`` becomes ``{"Id": "003", "Account.Name": "Acme"}``.
+        """
+
+        def flatten(rec: dict, prefix: str = "") -> dict:
+            out: dict[str, Any] = {}
+            for k, v in rec.items():
+                if k in _SALESFORCE_META_FIELDS:
+                    continue
+                name = f"{prefix}{k}"
+                if isinstance(v, dict):
+                    out.update(flatten(v, f"{name}."))
+                else:
+                    out[name] = v
+            return out
+
+        return [flatten(rec) for rec in records]
 
     @staticmethod
     def _to_dataframe(records: list[dict]) -> pl.DataFrame:
         if not records:
             return pl.DataFrame()
-        return pl.from_dicts(records)
+        # Scan all rows: a lookup that is null in the first rows but populated
+        # later must still produce its dotted columns.
+        return pl.from_dicts(records, infer_schema_length=None)
 
 
 # Register with the factory

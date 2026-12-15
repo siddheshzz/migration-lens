@@ -120,12 +120,15 @@ class Comparator:
                 cmp_expected = cmp_expected.str.to_lowercase()
                 cmp_target = cmp_target.str.to_lowercase()
 
-            # Vectorized equality check
-            match_mask = self.compare_field(matched_df, actual_src_col, actual_tgt_col)
-            # Override with normalized comparison
-            match_mask = (cmp_expected == cmp_target) | (
-                cmp_expected.is_null() & cmp_target.is_null()
-            )
+            # A transformation that turned a real source value into null failed
+            # (unmapped picklist value, unparseable date in strict mode).
+            transform_failed = src_series.is_not_null() & expected_series.is_null()
+
+            # Vectorized normalized equality check
+            match_mask = (
+                (cmp_expected == cmp_target).fill_null(False)
+                | (cmp_expected.is_null() & cmp_target.is_null())
+            ) & ~transform_failed
 
             # Collect mismatch rows
             keys = matched_df["__key__"]
@@ -139,7 +142,9 @@ class Comparator:
                 exp_val = expected_series[idx]
 
                 # Determine mismatch type
-                if src_val is None or tgt_val is None:
+                if transform_failed[idx]:
+                    mismatch_type = "transform_failed"
+                elif src_val is None or tgt_val is None:
                     mismatch_type = "null_mismatch"
                 else:
                     mismatch_type = "value_mismatch"

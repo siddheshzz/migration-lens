@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from migration_lens.api.database import create_tables
 from migration_lens.api.routes import router
+from migration_lens.api.workspace import router as workspace_router
 
 app = FastAPI(
     title="Migration Lens API",
@@ -43,3 +44,28 @@ def on_startup() -> None:
 
 
 app.include_router(router, prefix="/api/v1")
+app.include_router(workspace_router, prefix="/api/v1")
+
+
+# ---------------------------------------------------------------------------
+# Serve the built web UI (frontend/dist) from the same process, if present.
+# `npm run build` in frontend/ then `uvicorn migration_lens.api.main:app`
+# gives one URL for UI + API. In development use `npm run dev` instead.
+# ---------------------------------------------------------------------------
+def _mount_frontend() -> None:
+    import os
+    from pathlib import Path
+
+    from fastapi.staticfiles import StaticFiles
+
+    dist = Path(
+        os.environ.get(
+            "MIGRATION_LENS_FRONTEND_DIST",
+            Path(__file__).resolve().parents[3] / "frontend" / "dist",
+        )
+    )
+    if (dist / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
+
+
+_mount_frontend()

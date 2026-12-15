@@ -48,13 +48,18 @@ class TransformationEngine:
             if not isinstance(params, dict):
                 params = {}
 
+            strict = bool(rule.get("strict", False))
+
             if rule_type == "value_map":
                 mapping = {str(k): str(v) for k, v in params.items()}
-                result = self.apply_value_map(result, mapping)
+                result = self.apply_value_map(result, mapping, strict=strict)
             elif rule_type == "date_format":
                 from_fmt = str(params.get("from_format", "%Y-%m-%d"))
                 to_fmt = str(params.get("to_format", "%Y-%m-%d"))
-                result = self.apply_date_format(result, from_fmt, to_fmt)
+                converted = self.apply_date_format(result, from_fmt, to_fmt)
+                # Non-strict: keep the original text when it can't be parsed so
+                # the failure is visible as a mismatch rather than a silent null.
+                result = converted if strict else converted.fill_null(result)
             elif rule_type == "boolean_map":
                 true_vals = [str(v) for v in (params.get("true_values") or ["true", "1", "yes", "y"])]
                 false_vals = [str(v) for v in (params.get("false_values") or ["false", "0", "no", "n"])]
@@ -73,7 +78,7 @@ class TransformationEngine:
         return result
 
     def apply_value_map(
-        self, series: pl.Series, mapping: dict[str, str]
+        self, series: pl.Series, mapping: dict[str, str], strict: bool = False
     ) -> pl.Series:
         """Replace values using a static lookup map.
 
@@ -84,17 +89,24 @@ class TransformationEngine:
         mapping:
             Dict of ``{source_value: target_value}`` pairs.
 
+        strict:
+            If ``True``, unmapped non-null values become null (reported later
+            as ``transform_failed``) instead of passing through.
+
         Returns
         -------
         pl.Series
-            Series with mapped values; unmapped values pass through unchanged.
+            Series with mapped values; unmapped values pass through unchanged
+            unless *strict*.
         """
         if not mapping:
             return series
 
         # Build a when/then/otherwise chain — vectorized, no row iteration
         str_series = series.cast(pl.Utf8)
-        expr: pl.Expr = pl.lit(str_series).cast(pl.Utf8)  # default: pass through
+        expr: pl.Expr = (
+            pl.lit(None, dtype=pl.Utf8) if strict else pl.lit(str_series).cast(pl.Utf8)
+        )
         for src_val, tgt_val in reversed(list(mapping.items())):
             expr = (
                 pl.when(pl.lit(str_series) == pl.lit(src_val))
